@@ -8,16 +8,21 @@ export const COLUMNS = [
 ] as const;
 export type Status = (typeof COLUMNS)[number]['id'];
 export type Priority = 'low' | 'normal' | 'high';
-export type Draft = { title: string; description: string | null; status: Status; priority: Priority; due_date: string | null };
+export type Draft = { title: string; description: string | null; status: Status; priority: Priority; due_date: string | null; labels: string[]; assignee_id: string | null };
+export type Member = { id: string; name: string; color: string };
 export type Task = Draft & { id: string; created_at: string };
 
-export async function loadTasks(): Promise<Task[]> {
+export async function loadAll(): Promise<{ tasks: Task[]; members: Member[] }> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) {
     const { error } = await supabase.auth.signInAnonymously();
     if (error) throw error;
   }
-  const { data, error } = await supabase.from('tasks').select('*').order('created_at');
-  if (error) throw error;
-  return data;
+  const [t, m] = await Promise.all([
+    supabase.from('tasks').select('*').order('created_at'),
+    supabase.from('members').select('id,name,color').order('created_at'),
+  ]);
+  if (t.error) throw t.error;
+  if (m.error) throw m.error;
+  return { tasks: t.data, members: m.data };
 }
