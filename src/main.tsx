@@ -43,7 +43,10 @@ function App() {
   };
   useEffect(load, []);
 
-  const create = (status: Status) => setEditing({ title: '', description: '', status, priority: 'normal', due_date: null, labels: [], assignee_id: null }); setLabelText('');
+  const create = (status: Status) => {
+    setLabelText('');
+    setEditing({ title: '', description: '', status, priority: 'normal', due_date: null, labels: [], assignee_id: null });
+  };
 
   async function move({ active: a, over }: DragEndEvent) {
     setActive(undefined);
@@ -119,7 +122,7 @@ function App() {
               const list = shown.filter(t => t.status === c.id);
               return (
                 <Column key={c.id} {...c} count={list.length} onAdd={() => create(c.id)}>
-                  {list.map(t => <Card key={t.id} task={t} member={members.find(m => m.id === t.assignee_id)} onOpen={() => setEditing(t)} />)}
+                  {list.map(t => <Card key={t.id} task={t} member={members.find(m => m.id === t.assignee_id)} onOpen={() => { setLabelText(''); setEditing(t); }} />)}
                 </Column>
               );
             })}
