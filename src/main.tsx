@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { COLUMNS, loadAll, supabase, type Draft, type Member, type Status, type Task, type TaskComment } from './db';
-import { ago, Avatar, Card, CardBody, Label, today } from './Card';
+import { COLUMNS, loadAll, supabase, type Draft, type Member, type Status, type Task, type TaskComment, type Activity } from './db';
+import { ago, tint, Avatar, Card, CardBody, Label, today } from './Card';
 import './styles.css';
 
 function Column({ id, label, count, onAdd, children }: { id: Status; label: string; count: number; onAdd: () => void; children: ReactNode }) {
@@ -22,6 +22,7 @@ function App() {
   const [team, setTeam] = useState(false);
   const [comments, setComments] = useState<TaskComment[]>([]);
   const [commentText, setCommentText] = useState('');
+  const [activity, setActivity] = useState<Activity[]>([]);
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState('#3346c9');
   const [assignee, setAssignee] = useState('');
@@ -41,13 +42,13 @@ function App() {
 
   const load = () => {
     setLoading(true); setError('');
-    loadAll().then(r => { setTasks(r.tasks); setMembers(r.members); setComments(r.comments); }).catch(e => setError(`Couldn't load your board. ${e.message}`)).finally(() => setLoading(false));
+    loadAll().then(r => { setTasks(r.tasks); setMembers(r.members); setComments(r.comments); setActivity(r.activity); }).catch(e => setError(`Couldn't load your board. ${e.message}`)).finally(() => setLoading(false));
   };
   useEffect(load, []);
 
   const create = (status: Status) => {
     setLabelText('');
-    setEditing({ title: '', description: '', status, priority: 'normal', due_date: null, labels: [], assignee_id: null });
+    setEditing({ title: '', description: '', status, priority: 'normal', due_date: null, labels: [], assignee_ids: [] });
   };
 
   async function move({ active: a, over }: DragEndEvent) {
@@ -57,20 +58,20 @@ function App() {
     const set = (status: Status) => setTasks(ts => ts.map(t => (t.id === task.id ? { ...t, status } : t)));
     set(over.id as Status); setError('');
     const { error } = await supabase.from('tasks').update({ status: over.id }).eq('id', task.id).select().single();
-    if (error) { set(task.status); setError(`Move not saved. ${error.message}`); }
+    if (error) { set(task.status); setError(`Move not saved. ${error.message}`); } else refreshActivity();
   }
 
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!editing?.title.trim()) return;
     setSaving(true); setError('');
-    const { title, description, status, priority, due_date, labels, assignee_id, id } = editing;
-    const row = { title: title.trim(), description, status, priority, due_date, assignee_id, labels: [...new Set([...labels, ...labelText.split(',').map(l => l.trim()).filter(Boolean)])] };
+    const { title, description, status, priority, due_date, labels, assignee_ids, id } = editing;
+    const row = { title: title.trim(), description, status, priority, due_date, assignee_ids, labels: [...new Set([...labels, ...labelText.split(',').map(l => l.trim()).filter(Boolean)])] };
     const q = id ? supabase.from('tasks').update(row).eq('id', id) : supabase.from('tasks').insert(row);
     const { data, error } = await q.select().single();
     setSaving(false);
     if (error) return setError(`Task not saved. ${error.message}`);
-    setTasks(ts => (id ? ts.map(t => (t.id === id ? data : t)) : [...ts, data]));
+    setTasks(ts => (id ? ts.map(t => (t.id === id ? data : t)) : [...ts, data])); refreshActivity();
     setEditing(null);
   }
 
@@ -91,9 +92,11 @@ function App() {
     const { error } = await supabase.from('members').delete().eq('id', id);
     if (error) return setError(`Member not removed. ${error.message}`);
     setMembers(ms => ms.filter(m => m.id !== id));
-    setTasks(ts => ts.map(t => (t.assignee_id === id ? { ...t, assignee_id: null } : t)));
+    setTasks(ts => ts.map(t => ({ ...t, assignee_ids: t.assignee_ids.filter(a => a !== id) })));
   }
 
+  const refreshActivity = () => { supabase.from('activity').select('id,task_id,text,created_at').order('created_at').then(({ data }) => data && setActivity(data)); };
+  const taskActivity = editing?.id ? activity.filter(a => a.task_id === editing.id).slice().reverse() : [];
   const taskComments = editing?.id ? comments.filter(c => c.task_id === editing.id) : [];
   async function addComment() {
     const body = commentText.trim();
@@ -111,7 +114,7 @@ function App() {
 
   const allLabels = [...new Set(tasks.flatMap(t => t.labels))].sort();
   const shown = tasks.filter(t => t.title.toLowerCase().includes(query.toLowerCase()) && (!priority || t.priority === priority)
-    && (!assignee || t.assignee_id === assignee) && (!label || t.labels.includes(label)));
+    && (!assignee || t.assignee_ids.includes(assignee)) && (!label || t.labels.includes(label)));
   const done = tasks.filter(t => t.status === 'done').length;
   const late = tasks.filter(t => t.status !== 'done' && t.due_date && t.due_date < today()).length;
   const set = (patch: Partial<Draft>) => setEditing(d => d && { ...d, ...patch });
@@ -139,12 +142,12 @@ function App() {
               const list = shown.filter(t => t.status === c.id);
               return (
                 <Column key={c.id} {...c} count={list.length} onAdd={() => create(c.id)}>
-                  {list.map(t => <Card key={t.id} task={t} member={members.find(m => m.id === t.assignee_id)} comments={comments.filter(c => c.task_id === t.id).length} onOpen={() => { setLabelText(''); setCommentText(''); setEditing(t); }} />)}
+                  {list.map(t => <Card key={t.id} task={t} members={members.filter(m => t.assignee_ids.includes(m.id))} comments={comments.filter(c => c.task_id === t.id).length} onOpen={() => { setLabelText(''); setCommentText(''); setEditing(t); }} />)}
                 </Column>
               );
             })}
           </div>
-          <DragOverlay>{active && <article className="card lifted"><CardBody task={active} member={members.find(m => m.id === active.assignee_id)} comments={comments.filter(c => c.task_id === active.id).length} /></article>}</DragOverlay>
+          <DragOverlay>{active && <article className={`card lifted ${tint(active.id)}`}><CardBody task={active} members={members.filter(m => active.assignee_ids.includes(m.id))} comments={comments.filter(c => c.task_id === active.id).length} /></article>}</DragOverlay>
         </DndContext>
       )}
       {editing && (
@@ -156,7 +159,7 @@ function App() {
             <label>Description<textarea rows={3} value={editing.description ?? ''} onChange={e => set({ description: e.target.value })} /></label>
             <label>Status<select value={editing.status} onChange={e => set({ status: e.target.value as Status })}>{COLUMNS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
             <label>Priority<select value={editing.priority} onChange={e => set({ priority: e.target.value as Draft['priority'] })}><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option></select></label>
-            <label>Assignee<select value={editing.assignee_id ?? ''} onChange={e => set({ assignee_id: e.target.value || null })}><option value="">Unassigned</option>{members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+            <div className="assign"><span>Assignees</span>{members.length === 0 && <small>Add team members first.</small>}<div className="row">{members.map(m => { const on = editing.assignee_ids.includes(m.id); return <button type="button" key={m.id} className={on ? 'chip on' : 'chip'} aria-pressed={on} onClick={() => set({ assignee_ids: on ? editing.assignee_ids.filter(a => a !== m.id) : [...editing.assignee_ids, m.id] })}><Avatar m={m} />{m.name}</button>; })}</div></div>
             <label>Labels (comma separated)<input placeholder="Bug, Design" value={labelText} onChange={e => setLabelText(e.target.value)} />{editing.labels.length > 0 && <div className="row">{editing.labels.map(l => <Label key={l} name={l} active role="button" title="Click to remove" onClick={() => set({ labels: editing.labels.filter(x => x !== l) })} />)}</div>}</label>
             <label>Due date<input type="date" value={editing.due_date ?? ''} onChange={e => set({ due_date: e.target.value || null })} /></label>
             {editing.id && (
@@ -172,6 +175,13 @@ function App() {
                 <textarea rows={2} aria-label="New comment" placeholder="Write a comment (Ctrl+Enter to post)" value={commentText} onChange={e => setCommentText(e.target.value)}
                   onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); addComment(); } }} />
                 <button type="button" disabled={!commentText.trim()} onClick={addComment}>Post comment</button>
+              </section>
+            )}
+            {editing.id && (
+              <section className="comments">
+                <h2>Activity</h2>
+                {taskActivity.length === 0 && <small>No activity yet.</small>}
+                <ol className="timeline">{taskActivity.map(a => <li key={a.id}>{a.text} <small title={new Date(a.created_at).toLocaleString()}>· {ago(a.created_at)}</small></li>)}</ol>
               </section>
             )}
             <div className="actions">

@@ -3,6 +3,7 @@ import type { Member, Task } from './db';
 
 export const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
 const hue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+export const tint = (id: string) => `c${hue(id) % 8}`;
 export const Label = ({ name, active, ...p }: { name: string; active?: boolean } & React.HTMLAttributes<HTMLElement>) => (
   <span {...p} className={`label ${active ? 'on' : ''}`} style={{ '--h': hue(name) } as React.CSSProperties}>{name}</span>
 );
@@ -26,7 +27,7 @@ function due(t: Task) {
   return { tone: '', text: date };
 }
 
-export function CardBody({ task, member, comments = 0 }: { task: Task; member?: Member; comments?: number }) {
+export function CardBody({ task, members = [], comments = 0 }: { task: Task; members?: Member[]; comments?: number }) {
   const d = due(task);
   return (<>
     {task.labels.length > 0 && <div className="row">{task.labels.map(l => <Label key={l} name={l} />)}</div>}
@@ -36,17 +37,17 @@ export function CardBody({ task, member, comments = 0 }: { task: Task; member?: 
       <span className={`dot ${task.priority}`} title={`${task.priority} priority`} />
       {d && <span className={`tag ${d.tone}`}>📅 {d.text}</span>}
       {comments > 0 && <span className="tag">💬 {comments}</span>}
-      {member && <Avatar m={member} />}
+      {members.length > 0 && <span className="stack">{members.map(m => <Avatar key={m.id} m={m} />)}</span>}
     </footer>
   </>);
 }
 
-export function Card({ task, member, comments, onOpen }: { task: Task; member?: Member; comments?: number; onOpen: () => void }) {
+export function Card({ task, members, comments, onOpen }: { task: Task; members?: Member[]; comments?: number; onOpen: () => void }) {
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: task.id });
   return (
     <article ref={setNodeRef} {...listeners} {...attributes} onClick={onOpen}
-      onKeyDown={e => e.key === 'Enter' && onOpen()} className={isDragging ? 'card ghost' : 'card'}>
-      <CardBody task={task} member={member} comments={comments} />
+      onKeyDown={e => e.key === 'Enter' && onOpen()} className={`${isDragging ? 'card ghost' : 'card'} ${tint(task.id)}`}>
+      <CardBody task={task} members={members} comments={comments} />
     </article>
   );
 }
