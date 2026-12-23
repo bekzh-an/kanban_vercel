@@ -72,3 +72,8 @@ label input,label select,label textarea{font-weight:400;font-size:14px}
 .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}.actions .late{margin-right:auto;color:#d92d20;background:transparent;box-shadow:none;border-color:transparent}
 input[type=color]{padding:2px;width:44px;height:40px;cursor:pointer}
 @media (max-width:700px){main{padding:18px 14px}h1{font-size:24px}.board{grid-template-columns:repeat(4,84vw);scroll-snap-type:x proximity}.column{scroll-snap-align:start}input[type=search]{flex:1}}
+form{max-height:92vh;overflow-y:auto}
+.comments{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.comments h2{color:var(--muted)}.comments>button{justify-self:end}
+.comment{background:var(--col);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.comment p{white-space:pre-wrap;overflow-wrap:anywhere}.comment small{color:var(--muted)}

@@ -8,6 +8,14 @@ export const Label = ({ name, active, ...p }: { name: string; active?: boolean }
 );
 export const Avatar = ({ m }: { m: Member }) => <span className="avatar" title={m.name} style={{ background: m.color }}>{m.name.trim()[0]?.toUpperCase()}</span>;
 
+export function ago(iso: string) {
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 function due(t: Task) {
   if (!t.due_date) return null;
   const days = Math.round((Date.parse(t.due_date) - Date.parse(today())) / 864e5);
@@ -18,7 +26,7 @@ function due(t: Task) {
   return { tone: '', text: date };
 }
 
-export function CardBody({ task, member }: { task: Task; member?: Member }) {
+export function CardBody({ task, member, comments = 0 }: { task: Task; member?: Member; comments?: number }) {
   const d = due(task);
   return (<>
     {task.labels.length > 0 && <div className="row">{task.labels.map(l => <Label key={l} name={l} />)}</div>}
@@ -27,17 +35,18 @@ export function CardBody({ task, member }: { task: Task; member?: Member }) {
     <footer>
       <span className={`dot ${task.priority}`} title={`${task.priority} priority`} />
       {d && <span className={`tag ${d.tone}`}>📅 {d.text}</span>}
+      {comments > 0 && <span className="tag">💬 {comments}</span>}
       {member && <Avatar m={member} />}
     </footer>
   </>);
 }
 
-export function Card({ task, member, onOpen }: { task: Task; member?: Member; onOpen: () => void }) {
+export function Card({ task, member, comments, onOpen }: { task: Task; member?: Member; comments?: number; onOpen: () => void }) {
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: task.id });
   return (
     <article ref={setNodeRef} {...listeners} {...attributes} onClick={onOpen}
       onKeyDown={e => e.key === 'Enter' && onOpen()} className={isDragging ? 'card ghost' : 'card'}>
-      <CardBody task={task} member={member} />
+      <CardBody task={task} member={member} comments={comments} />
     </article>
   );
 }
